@@ -17,7 +17,7 @@ En la página: toca una zona, elige un edificio y dibuja pisos, muros, puertas y
 ## Fuentes
 
 - Negocios y barrios: INEGI, Directorio Estadístico Nacional de Unidades Económicas (DENUE) 11/2026.
-- Satélite: Sentinel-2 cloudless, https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Recortado y ajustado.
+- Satélite: Esri World Imagery (Esri, Vantor, Earthstar Geographics, and the GIS User Community). Se pide en vivo y solo como referencia: no se descarga, no se guarda y no va en el juego.
 - Relieve: Terrain Tiles en AWS, con datos SRTM y USGS.
 
 Datos del mapa © colaboradores de OpenStreetMap, disponibles bajo la licencia [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).

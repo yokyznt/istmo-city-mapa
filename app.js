@@ -10,7 +10,7 @@ let barrios = [], lugares = [], vias = [], hallado = null, vista = 'mapa';
 const FONDO = {}, AREA = [12819.83, 12163.14];
 const CREDITO = {
   mapa: [], relieve: [['Terrain Tiles: SRTM, USGS', 'https://registry.opendata.aws/terrain-tiles/']],
-  satelite: [['Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)', 'https://s2maps.eu']]
+  satelite: [['Powered by Esri · Esri, Vantor, Earthstar Geographics, and the GIS User Community', 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9']]
 };
 const TINTE = { salud: '#ff9aa2', escuela: '#c9b8ff', gobierno: '#c9b8ff', iglesia: '#c9b8ff', tienda: '#8fc7ff', banco: '#8fc7ff', comida: '#ffb27a', hotel: '#ff9fd6' };
 const DESDE = [3, 1.7, 0.85, 0.42, 0.2];
@@ -30,8 +30,8 @@ function pinta() {
   const x1 = v.x + w / v.z, y1 = v.y + h / v.z, L = rejilla.lado;
   const ve = b => b[2] >= v.x && b[0] <= x1 && b[3] >= v.y && b[1] <= y1;
   const visibles = Object.keys(rejilla.celdas).filter(id => { const [x, y] = esquina(id); return ve([x, y, x + L, y + L]); });
-  const foto = vista !== 'mapa' && FONDO[vista]?.complete && FONDO[vista].naturalWidth;
-  if (foto) c.drawImage(FONDO[vista], 0, 0, ...AREA);
+  const foto = vista === 'satelite' || vista === 'relieve' && FONDO.relieve?.complete && FONDO.relieve.naturalWidth;
+  if (vista === 'satelite') satelite(x1, y1, r); else if (foto) c.drawImage(FONDO.relieve, 0, 0, ...AREA);
   for (const id of visibles) {
     const [x, y] = esquina(id), s = estadoDe(zonas[id]);
     if (foto && s === 'gris') continue;
@@ -44,7 +44,7 @@ function pinta() {
     if (a.lleno) { c.fillStyle = t; c.fill(a.p); } else { c.strokeStyle = t; c.lineWidth = Math.max(8, 1.2 / v.z); c.stroke(a.p); }
   }
   c.globalAlpha = vista === 'satelite' ? 0.5 : 1;
-  for (const k of calles) if (ve(k.caja) && (k.n > 1 || v.z > (foto ? 0.2 : 0.07))) {
+  if (vista !== 'satelite' || v.z < 0.4) for (const k of calles) if (ve(k.caja) && (k.n > 1 || v.z > (foto ? 0.2 : 0.07))) {
     c.strokeStyle = k.n > 2 ? '#f2f2f4' : foto ? '#d6d6dc' : '#a0a0a8'; c.lineWidth = Math.max([0, 5, 7, 9, 11][k.n], (k.n > 2 ? 1.6 : 0.5) / v.z); c.stroke(k.p);
   }
   for (const id of visibles) if (grupos[id]) {
@@ -114,6 +114,27 @@ function rotula(w, h, ve) {
   lista(0, 2);
   c.textBaseline = 'alphabetic';
 }
+const fotos = new Map();
+const colX = (x, n) => (x / rejilla.metrosLon + rejilla.oeste + 180) / 360 * n;
+const filaY = (y, n) => (1 - Math.asinh(Math.tan((rejilla.norte - y / rejilla.metrosLat) * Math.PI / 180)) / Math.PI) / 2 * n;
+const deCol = (i, n) => (i / n * 360 - 180 - rejilla.oeste) * rejilla.metrosLon;
+const deFila = (j, n) => (rejilla.norte - Math.atan(Math.sinh(Math.PI * (1 - 2 * j / n))) * 180 / Math.PI) * rejilla.metrosLat;
+function satelite(x1, y1, r) {
+  const fino = Math.max(12, Math.min(18, Math.round(Math.log2(150230 * v.z * r)))), usadas = new Set();
+  for (const z of new Set([12, Math.max(12, fino - 2), fino])) {
+    const n = 2 ** z;
+    for (let i = Math.floor(colX(v.x, n)); i <= colX(x1, n); i++) for (let j = Math.floor(filaY(v.y, n)); j <= filaY(y1, n); j++) {
+      const k = `${z}/${j}/${i}`; let f = fotos.get(k); usadas.add(k);
+      if (!f) {
+        f = new Image(); f.crossOrigin = 'anonymous'; f.onload = pide; fotos.set(k, f);
+        f.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${k}`;
+      }
+      if (!f.complete || !f.naturalWidth) continue;
+      const x = deCol(i, n), y = deFila(j, n), s = 0.5 / v.z; c.drawImage(f, x, y, deCol(i + 1, n) - x + s, deFila(j + 1, n) - y + s);
+    }
+  }
+  for (const k of fotos.keys()) { if (fotos.size <= 400) break; if (!usadas.has(k)) fotos.delete(k); }
+}
 function en(k, d) {
   let a = 1, b = k.s.length - 1; while (a < b) { const m = (a + b) >> 1; k.s[m] < d ? a = m + 1 : b = m; }
   const t = (d - k.s[a - 1]) / (k.s[a] - k.s[a - 1] || 1), p = k.pts[a - 1], q = k.pts[a];
@@ -147,11 +168,11 @@ function armaVias() {
   vias.sort((a, b) => b.n - a.n || b.s.at(-1) - a.s.at(-1));
 }
 function cambiaVista(n) {
-  vista = CREDITO[n] ? n : 'mapa';
+  vista = CREDITO[n] ? n : 'satelite';
   for (const b of document.querySelectorAll('#vistas button')) b.setAttribute('aria-pressed', b.dataset.v === vista);
-  if (vista !== 'mapa' && !FONDO[vista]) { const i = FONDO[vista] = new Image(); i.onload = pide; i.src = `datos/${vista}.jpg`; }
+  if (vista === 'relieve' && !FONDO[vista]) { const i = FONDO[vista] = new Image(); i.onload = pide; i.src = `datos/${vista}.jpg`; }
   $('#extra').replaceChildren(...CREDITO[vista].flatMap(([t, u]) => { const e = document.createElement('a'); e.href = u; e.textContent = t; return [' · ', e]; }));
-  try { localStorage.vista = vista; } catch {}
+  try { localStorage.fondo = vista; } catch {}
   pide();
 }
 function util() {
@@ -278,7 +299,7 @@ addEventListener('hashchange', () => elige(location.hash.slice(1), true));
   calles = base.calles.map(([n, nombre, d]) => ({ n, nombre, ...lee(d) }));
   agua = base.agua.map(([lleno, d]) => ({ lleno, ...lee(d, lleno) }));
   for (const n of [...new Set([...base.lugares.map(l => l[0]), ...barrios.map(b => b[0]), ...lugares.filter(l => l[4]).map(l => l[0]), ...calles.map(k => k.nombre)])].filter(Boolean).sort()) { const o = document.createElement('option'); o.value = n; $('#nombres').append(o); }
-  let previa; try { previa = localStorage.vista; } catch {}
+  let previa; try { previa = localStorage.fondo; } catch {}
   cuentas(); verTodo(); cambiaVista(previa); leeMapeados(); await refresca();
   if (location.hash) elige(location.hash.slice(1), true);
   Promise.allSettled([400, 600].map(p => document.fonts.load(`${p} 12px "Space Grotesk"`, 'aáñ'))).then(() => { anchos.clear(); pide(); }); setInterval(() => document.hidden || refresca(), 120000);
