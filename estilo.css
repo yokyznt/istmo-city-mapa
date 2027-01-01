@@ -32,7 +32,10 @@ input.mal{border-color:var(--rojo)}
 #zona li.falta::before{border-color:var(--amarillo)}
 .accion{display:grid;place-items:center;width:100%;min-height:44px;margin:12px 0;padding:0 14px;background:#fff;color:#000;border:0;border-radius:12px;font:600 15px "Space Grotesk",sans-serif;text-decoration:none;cursor:pointer}
 #todo{position:fixed;right:16px;top:16px;width:44px;height:44px;display:grid;place-items:center;background:#0b0b0c;border:1px solid #2a2a2e;border-radius:50%;color:#fff;cursor:pointer}
-#credito{position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5b5bd}
+#vistas{position:fixed;right:68px;top:16px;display:flex;height:44px;padding:3px;background:#0b0b0c;border:1px solid #2a2a2e;border-radius:22px}
+#vistas button{padding:0 14px;background:none;border:0;border-radius:18px;color:#d0d0d6;font:600 14px "Space Grotesk",sans-serif;cursor:pointer}
+#vistas button[aria-pressed=true]{background:#fff;color:#000}
+#credito{position:fixed;right:10px;bottom:6px;max-width:calc(100% - 370px);text-align:right;font-size:11px;color:#e4e4ea;text-shadow:0 0 3px #000,0 0 3px #000}
 #credito a{color:inherit}
 @media(max-width:700px){
 #panel{left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:56%;padding:14px 16px}
@@ -44,5 +47,7 @@ h1{font-size:24px;float:left}
 #leyenda li{gap:6px}#leyenda b{margin:0;font-size:12px}
 #zona{margin-top:12px;padding-top:12px}
 #zona ul{columns:2}
-#credito{top:6px;bottom:auto;left:10px;right:auto}
+#todo{right:8px;top:8px}
+#vistas{right:auto;left:8px;top:8px}
+#credito{top:58px;bottom:auto;left:12px;right:12px;max-width:none;text-align:left;font-size:10px}
 }
