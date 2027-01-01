@@ -120,7 +120,8 @@ const filaY = (y, n) => (1 - Math.asinh(Math.tan((rejilla.norte - y / rejilla.me
 const deCol = (i, n) => (i / n * 360 - 180 - rejilla.oeste) * rejilla.metrosLon;
 const deFila = (j, n) => (rejilla.norte - Math.atan(Math.sinh(Math.PI * (1 - 2 * j / n))) * 180 / Math.PI) * rejilla.metrosLat;
 function satelite(x1, y1, r) {
-  const fino = Math.max(12, Math.min(18, Math.round(Math.log2(150230 * v.z * r)))), usadas = new Set();
+  c.imageSmoothingQuality = 'high';
+  const fino = Math.max(12, Math.min(18, Math.ceil(Math.log2(150230 * v.z * r) - 0.1))), usadas = new Set();
   for (const z of new Set([12, Math.max(12, fino - 2), fino])) {
     const n = 2 ** z;
     for (let i = Math.floor(colX(v.x, n)); i <= colX(x1, n); i++) for (let j = Math.floor(filaY(v.y, n)); j <= filaY(y1, n); j++) {
@@ -284,6 +285,14 @@ lienzo.onkeydown = e => {
   if (e.key === 'Escape') elige(null);
 };
 $('#todo').onclick = verTodo;
+$('#google').onclick = e => {
+  if (!rejilla) return e.preventDefault();
+  const [a, b, d, f] = util(), k = edificio?.caja;
+  const x = k ? (k[0] + k[2]) / 2 : v.x + (a + d) / 2 / v.z, y = k ? (k[1] + k[3]) / 2 : v.y + (b + f) / 2 / v.z;
+  const la = rejilla.norte - y / rejilla.metrosLat, lo = rejilla.oeste + x / rejilla.metrosLon;
+  const z = k ? 20 : Math.max(11, Math.min(21, Math.round(Math.log2(150230 * v.z))));
+  e.currentTarget.href = `https://www.google.com/maps/@?api=1&map_action=map&center=${la.toFixed(6)}%2C${lo.toFixed(6)}&zoom=${z}&basemap=satellite`;
+};
 $('#vistas').onclick = e => { if (e.target.dataset.v) cambiaVista(e.target.dataset.v); };
 $('#buscar').onsubmit = e => { e.preventDefault(); $('#q').classList.toggle('mal', !busca($('#q').value)); };
 $('#q').oninput = () => $('#q').classList.remove('mal');
