@@ -4,26 +4,16 @@ const COLOR = { verde: '#35c759', amarillo: '#ffc21a', gris: '#62626a' };
 const NOMBRE = { verde: 'Listo', amarillo: 'Faltan detalles', gris: 'Sin mapear' };
 const PASO = { terreno: 'Terreno', calles: 'Calles y banquetas', edificios: 'Edificios', fachadas: 'Fachadas', objetos: 'Postes, árboles y letreros', revisada: 'Revisada en el celular' };
 const lienzo = $('#mapa'), c = lienzo.getContext('2d');
-let base, rejilla, zonas = {}, grupos = {}, calles = [], agua = [], elegida = null, pendiente = false;
+let base, rejilla, zonas = {}, grupos = {}, edificios = [], edificio = null, mapeados = {}, calles = [], agua = [], elegida = null, pendiente = false;
 let v = { x: 0, y: 0, z: 0.1 };
 
-function lee(d, cierra) {
-  const p = new Path2D(); let x = 0, y = 0, a = 1e9, b = 1e9, e = -1e9, f = -1e9;
-  for (let i = 0; i < d.length; i += 2) {
-    x += d[i] / 2; y += d[i + 1] / 2;
-    i ? p.lineTo(x, y) : p.moveTo(x, y);
-    a = Math.min(a, x); b = Math.min(b, y); e = Math.max(e, x); f = Math.max(f, y);
-  }
-  if (cierra) p.closePath();
-  return { p, caja: [a, b, e, f] };
-}
 const pad = n => String(n).padStart(2, '0');
 const idDe = (x, y) => `C${pad(Math.floor(x / rejilla.lado))}-R${pad(Math.floor(y / rejilla.lado))}`;
 const esquina = id => [+id.slice(1, 3) * rejilla.lado, +id.slice(5, 7) * rejilla.lado];
 
 function pide() { if (!pendiente) { pendiente = true; requestAnimationFrame(pinta); } }
 function pinta() {
-  pendiente = false;
+  pendiente = false; if (!rejilla) return;
   const r = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
   if (lienzo.width !== Math.round(w * r) || lienzo.height !== Math.round(h * r)) { lienzo.width = Math.round(w * r); lienzo.height = Math.round(h * r); }
   c.setTransform(r, 0, 0, r, 0, 0);
@@ -45,6 +35,8 @@ function pinta() {
     c.strokeStyle = k.n > 2 ? '#f2f2f4' : '#a0a0a8'; c.lineWidth = Math.max([0, 5, 7, 9, 11][k.n], (k.n > 2 ? 1.6 : 0.5) / v.z); c.stroke(k.p);
   }
   for (const id of visibles) if (grupos[id]) { c.fillStyle = COLOR[estadoDe(zonas[id])]; c.fill(grupos[id]); }
+  for (const e of edificios) if (mapeados[e.id] && ve(e.caja)) { c.strokeStyle = '#fff'; c.lineWidth = Math.max(0.6, 1.5 / v.z); c.stroke(e.p); }
+  if (edificio) { c.fillStyle = '#fff'; c.fill(edificio.p); }
   if (elegida) { const [x, y] = esquina(elegida); c.strokeStyle = '#fff'; c.lineWidth = 2.5 / v.z; c.strokeRect(x, y, L, L); }
   c.setTransform(r, 0, 0, r, 0, 0); c.textAlign = 'center';
   for (const [n, x, y, t] of base.lugares) {
@@ -68,7 +60,8 @@ function acerca(k, px, py) {
   v.x += px / v.z - px / z; v.y += py / v.z - py / z; v.z = z; pide();
 }
 function li(texto, clase) { const e = document.createElement('li'); e.textContent = texto; e.className = clase; return e; }
-function elige(id, mover) {
+function elige(id, mover, ed = null) {
+  edificio = ed;
   elegida = id && rejilla.celdas[id] ? id : null;
   const s = $('#zona'); s.hidden = !elegida; s.replaceChildren();
   if (elegida) {
@@ -82,7 +75,14 @@ function elige(id, mover) {
     const u = document.createElement('ul');
     for (const p of PASOS) u.append(li(PASO[p], (z.hecho || []).includes(p) ? 'si' : ''));
     for (const f of z.falta || []) u.append(li(f, 'falta'));
-    s.append(u); history.replaceState(null, '', '#' + elegida);
+    s.append(u);
+    if (n) {
+      const b = document.createElement(ed ? 'a' : 'button'); b.className = 'accion';
+      if (ed) { b.href = `edificio.html?x=${ed.x}&y=${ed.y}`; b.textContent = mapeados[ed.id] ? 'Abrir plano del edificio' : 'Mapear este edificio'; }
+      else { b.textContent = 'Elegir un edificio'; b.onclick = () => { const [a, d] = esquina(elegida); encuadra(a, d, a + 250, d + 250); }; }
+      u.before(b);
+    }
+    history.replaceState(null, '', '#' + elegida);
     if (mover) { const [a, b] = esquina(elegida); encuadra(a - 250, b - 250, a + 500, b + 500); }
   } else history.replaceState(null, '', location.pathname);
   pide();
@@ -102,7 +102,7 @@ async function refresca() {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/zonas.json`, { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
     if (!r.ok) throw 0; d = await r.json();
   } catch { if (Object.keys(zonas).length) return; d = await (await fetch('zonas.json', { cache: 'no-store' })).json(); }
-  zonas = d.zonas; cuentas(); if (elegida) elige(elegida); pide();
+  zonas = d.zonas; cuentas(); if (elegida) elige(elegida, false, edificio); pide();
 }
 const limpia = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function busca(t) {
@@ -115,6 +115,19 @@ function busca(t) {
   encuadra(Math.min(...g.map(k => k.caja[0])) - 80, Math.min(...g.map(k => k.caja[1])) - 80, Math.max(...g.map(k => k.caja[2])) + 80, Math.max(...g.map(k => k.caja[3])) + 80, 2);
   return true;
 }
+function tocado(x, y) {
+  if (v.z < 0.45) return null;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const e = edificios.find(e => x >= e.caja[0] && x <= e.caja[2] && y >= e.caja[1] && y <= e.caja[3] && c.isPointInPath(e.p, x, y));
+  return e ? Object.assign(e, { x: x.toFixed(1), y: y.toFixed(1) }) : null;
+}
+async function leeMapeados() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/edificios`);
+    if (r.ok) for (const f of await r.json()) if (f.name.endsWith('.json')) mapeados[f.name.slice(0, -5)] = true;
+  } catch {}
+  pide();
+}
 const dedos = new Map(); let movido = 0;
 lienzo.onpointerdown = e => { lienzo.setPointerCapture(e.pointerId); if (!dedos.size) movido = 0; dedos.set(e.pointerId, [e.clientX, e.clientY]); };
 lienzo.onpointermove = e => {
@@ -124,7 +137,7 @@ lienzo.onpointermove = e => {
   else { movido += Math.hypot(b[0] - a[0], b[1] - a[1]); v.x -= (b[0] - a[0]) / v.z; v.y -= (b[1] - a[1]) / v.z; pide(); }
   dedos.set(e.pointerId, b);
 };
-lienzo.onpointerup = e => { dedos.delete(e.pointerId); if (movido < 8) elige(idDe(v.x + e.clientX / v.z, v.y + e.clientY / v.z)); };
+lienzo.onpointerup = e => { dedos.delete(e.pointerId); if (movido < 8) { const x = v.x + e.clientX / v.z, y = v.y + e.clientY / v.z; elige(idDe(x, y), false, tocado(x, y)); } };
 lienzo.onpointercancel = e => dedos.delete(e.pointerId);
 lienzo.addEventListener('wheel', e => { e.preventDefault(); acerca(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
 lienzo.onkeydown = e => {
@@ -143,12 +156,12 @@ addEventListener('hashchange', () => elige(location.hash.slice(1), true));
   [base, rejilla] = await Promise.all(['base', 'celdas'].map(n => fetch(`datos/${n}.json`).then(r => r.json())));
   for (const d of base.edificios) {
     const { p, caja } = lee(d, true), id = idDe((caja[0] + caja[2]) / 2, (caja[1] + caja[3]) / 2);
-    (grupos[id] ||= new Path2D()).addPath(p);
+    (grupos[id] ||= new Path2D()).addPath(p); edificios.push({ p, caja, id: idEdificio(caja) });
   }
   calles = base.calles.map(([n, nombre, d]) => ({ n, nombre, ...lee(d) }));
   agua = base.agua.map(([lleno, d]) => ({ lleno, ...lee(d, lleno) }));
   for (const n of [...new Set([...base.lugares.map(l => l[0]), ...calles.map(k => k.nombre)])].filter(Boolean).sort()) { const o = document.createElement('option'); o.value = n; $('#nombres').append(o); }
-  cuentas(); verTodo(); await refresca();
+  cuentas(); verTodo(); leeMapeados(); await refresca();
   if (location.hash) elige(location.hash.slice(1), true);
   document.fonts.ready.then(pide); setInterval(() => document.hidden || refresca(), 120000);
 })();

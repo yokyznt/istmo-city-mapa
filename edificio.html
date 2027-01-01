@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Plano · Istmo City</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@800&family=Space+Grotesk:wght@400;600&family=Space+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="edificio.css">
+</head>
+<body>
+<canvas id="mapa" tabindex="0" aria-label="Plano del edificio"></canvas>
+<header>
+<a href="index.html" id="volver" aria-label="Volver al mapa">←</a>
+<input id="nombre" placeholder="Coppel" aria-label="Nombre del edificio" autocomplete="off">
+<button id="deshacer" aria-label="Deshacer" title="Deshacer">↶</button>
+<button id="guardar">Guardar</button>
+</header>
+<nav id="pisos" aria-label="Pisos"></nav>
+<section id="datos" hidden></section>
+<nav id="herramientas" aria-label="Herramientas"></nav>
+<dialog id="dlg"></dialog>
+<script src="comun.js"></script>
+<script src="plano.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>
