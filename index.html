@@ -23,11 +23,12 @@
 <li><i class="a"></i>Faltan detalles<b id="na">0</b></li>
 <li><i class="g"></i>Sin mapear<b id="ng">0</b></li>
 </ul>
-<form id="buscar"><input id="q" list="nombres" placeholder="Calle, colonia o zona" aria-label="Buscar calle, colonia o zona" autocomplete="off"><datalist id="nombres"></datalist></form>
+<form id="buscar"><input id="q" list="nombres" placeholder="Lugar, calle, colonia o zona" aria-label="Buscar lugar, calle, colonia o zona" autocomplete="off"><datalist id="nombres"></datalist></form>
 <section id="zona" hidden aria-live="polite"></section>
 </aside>
+<div id="vistas" role="group" aria-label="Vista del mapa"><button data-v="mapa" aria-pressed="true">Mapa</button><button data-v="satelite" aria-pressed="false">Satélite</button><button data-v="relieve" aria-pressed="false">Relieve</button></div>
 <button id="todo" aria-label="Ver todo el mapa" title="Ver todo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-<p id="credito">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>
+<p id="credito">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://www.inegi.org.mx/app/mapa/denue/">INEGI, DENUE 11/2026</a><span id="extra"></span></p>
 <script src="comun.js"></script>
 <script src="app.js"></script>
 </body>

@@ -6,6 +6,14 @@ const PASO = { terreno: 'Terreno', calles: 'Calles y banquetas', edificios: 'Edi
 const lienzo = $('#mapa'), c = lienzo.getContext('2d');
 let base, rejilla, zonas = {}, grupos = {}, edificios = [], edificio = null, mapeados = {}, calles = [], agua = [], elegida = null, pendiente = false;
 let v = { x: 0, y: 0, z: 0.1 };
+let barrios = [], lugares = [], vias = [], hallado = null, vista = 'mapa';
+const FONDO = {}, AREA = [12819.83, 12163.14];
+const CREDITO = {
+  mapa: [], relieve: [['Terrain Tiles: SRTM, USGS', 'https://registry.opendata.aws/terrain-tiles/']],
+  satelite: [['Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)', 'https://s2maps.eu']]
+};
+const TINTE = { salud: '#ff9aa2', escuela: '#c9b8ff', gobierno: '#c9b8ff', iglesia: '#c9b8ff', tienda: '#8fc7ff', banco: '#8fc7ff', comida: '#ffb27a', hotel: '#ff9fd6' };
+const DESDE = [3, 1.7, 0.85, 0.42, 0.2];
 
 const pad = n => String(n).padStart(2, '0');
 const idDe = (x, y) => `C${pad(Math.floor(x / rejilla.lado))}-R${pad(Math.floor(y / rejilla.lado))}`;
@@ -22,28 +30,129 @@ function pinta() {
   const x1 = v.x + w / v.z, y1 = v.y + h / v.z, L = rejilla.lado;
   const ve = b => b[2] >= v.x && b[0] <= x1 && b[3] >= v.y && b[1] <= y1;
   const visibles = Object.keys(rejilla.celdas).filter(id => { const [x, y] = esquina(id); return ve([x, y, x + L, y + L]); });
+  const foto = vista !== 'mapa' && FONDO[vista]?.complete && FONDO[vista].naturalWidth;
+  if (foto) c.drawImage(FONDO[vista], 0, 0, ...AREA);
   for (const id of visibles) {
     const [x, y] = esquina(id), s = estadoDe(zonas[id]);
+    if (foto && s === 'gris') continue;
     c.globalAlpha = s === 'gris' ? 0.16 : 0.32; c.fillStyle = COLOR[s];
     c.fillRect(x, y, L - 1.5 / v.z, L - 1.5 / v.z);
   }
   c.globalAlpha = 1; c.lineJoin = c.lineCap = 'round';
-  for (const a of agua) if (ve(a.caja)) {
-    if (a.lleno) { c.fillStyle = '#16323f'; c.fill(a.p); } else { c.strokeStyle = '#16323f'; c.lineWidth = Math.max(8, 1.2 / v.z); c.stroke(a.p); }
+  if (vista !== 'satelite') for (const a of agua) if (ve(a.caja)) {
+    const t = foto ? '#2c6a86' : '#16323f';
+    if (a.lleno) { c.fillStyle = t; c.fill(a.p); } else { c.strokeStyle = t; c.lineWidth = Math.max(8, 1.2 / v.z); c.stroke(a.p); }
   }
-  for (const k of calles) if (ve(k.caja) && (k.n > 1 || v.z > 0.07)) {
-    c.strokeStyle = k.n > 2 ? '#f2f2f4' : '#a0a0a8'; c.lineWidth = Math.max([0, 5, 7, 9, 11][k.n], (k.n > 2 ? 1.6 : 0.5) / v.z); c.stroke(k.p);
+  c.globalAlpha = vista === 'satelite' ? 0.5 : 1;
+  for (const k of calles) if (ve(k.caja) && (k.n > 1 || v.z > (foto ? 0.2 : 0.07))) {
+    c.strokeStyle = k.n > 2 ? '#f2f2f4' : foto ? '#d6d6dc' : '#a0a0a8'; c.lineWidth = Math.max([0, 5, 7, 9, 11][k.n], (k.n > 2 ? 1.6 : 0.5) / v.z); c.stroke(k.p);
   }
-  for (const id of visibles) if (grupos[id]) { c.fillStyle = COLOR[estadoDe(zonas[id])]; c.fill(grupos[id]); }
+  for (const id of visibles) if (grupos[id]) {
+    const s = estadoDe(zonas[id]);
+    if (foto && s === 'gris') { if (v.z > 0.45) { c.globalAlpha = 0.6; c.strokeStyle = '#fff'; c.lineWidth = 0.8 / v.z; c.stroke(grupos[id]); } continue; }
+    c.globalAlpha = foto ? 0.75 : 1; c.fillStyle = COLOR[s]; c.fill(grupos[id]);
+  }
+  c.globalAlpha = 1;
   for (const e of edificios) if (mapeados[e.id] && ve(e.caja)) { c.strokeStyle = '#fff'; c.lineWidth = Math.max(0.6, 1.5 / v.z); c.stroke(e.p); }
   if (edificio) { c.fillStyle = '#fff'; c.fill(edificio.p); }
   if (elegida) { const [x, y] = esquina(elegida); c.strokeStyle = '#fff'; c.lineWidth = 2.5 / v.z; c.strokeRect(x, y, L, L); }
-  c.setTransform(r, 0, 0, r, 0, 0); c.textAlign = 'center';
-  for (const [n, x, y, t] of base.lugares) {
-    if (t !== 'town' && v.z < 0.1) continue;
-    c.font = `600 ${t === 'town' ? 15 : 12}px "Space Grotesk"`; c.lineWidth = 4; c.strokeStyle = '#000'; c.fillStyle = '#fff';
-    const a = (x - v.x) * v.z, b = (y - v.y) * v.z; c.strokeText(n, a, b); c.fillText(n, a, b);
+  c.setTransform(r, 0, 0, r, 0, 0); rotula(w, h, ve);
+}
+const anchos = new Map();
+function ancho(t) { const k = c.font + t; let n = anchos.get(k); if (n === undefined) anchos.set(k, n = c.measureText(t).width); return n; }
+const corto = t => t.length <= 30 ? t : t.slice(0, 29).replace(/\s+\S*$/, '') + '…';
+function rotula(w, h, ve) {
+  const cajas = [], puestos = {};
+  const libre = l => l.every(a => cajas.every(b => a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]));
+  const lejos = (t, x, y, d) => (puestos[t] || []).every(p => Math.hypot(p[0] - x, p[1] - y) > d);
+  const ocupa = (t, x, y, l) => { cajas.push(...l); (puestos[t] ||= []).push([x, y]); };
+  const escribe = (t, x, y) => { c.strokeText(t, x, y); c.fillText(t, x, y); };
+  const dentro = (x, y) => x > -150 && y > -30 && x < w + 150 && y < h + 30;
+  c.lineJoin = 'round'; c.strokeStyle = '#000'; c.textBaseline = 'middle';
+  const centro = (t, x, y, letra, alto, color) => {
+    const a = (x - v.x) * v.z, b = (y - v.y) * v.z; if (!dentro(a, b)) return;
+    c.font = letra; const m = ancho(t) / 2 + 4, l = [[a - m, b - alto, a + m, b + alto]];
+    if (!libre(l)) return;
+    c.textAlign = 'center'; c.lineWidth = 4; c.fillStyle = color; escribe(t, a, b); ocupa(t, a, b, l);
+  };
+  const punto = ([t, x, y, tipo], fuerte) => {
+    const a = (x - v.x) * v.z, b = (y - v.y) * v.z; if (!dentro(a, b)) return;
+    const s = fuerte ? t : corto(t); c.font = `600 ${fuerte ? 15 : 12}px "Space Grotesk"`;
+    const n = ancho(s), R = fuerte ? 7 : 4;
+    if (!fuerte && !lejos(s, a, b, 60)) return;
+    for (const d of [1, -1]) {
+      const l = [[d > 0 ? a - R - 2 : a - R - 8 - n, b - 9, d > 0 ? a + R + 8 + n : a + R + 2, b + 9]];
+      if (!libre(l)) continue;
+      c.fillStyle = fuerte ? '#d71921' : TINTE[tipo] || '#d0d0d6'; c.lineWidth = fuerte ? 5 : 3; c.strokeStyle = fuerte ? '#fff' : '#000';
+      c.beginPath(); c.arc(a, b, R, 0, 7); c.stroke(); c.fill();
+      c.strokeStyle = '#000'; c.lineWidth = 4; c.fillStyle = fuerte ? '#fff' : TINTE[tipo] || '#d0d0d6'; c.textAlign = d > 0 ? 'left' : 'right';
+      escribe(s, a + d * (R + 5), b); ocupa(s, a, b, l); return;
+    }
+  };
+  if (hallado) punto(hallado, true);
+  for (const [n, x, y, t] of base.lugares) if (t === 'town' ? v.z < 0.6 : v.z >= 0.1) centro(n, x, y, `600 ${t === 'town' ? 17 : 12}px "Space Grotesk"`, t === 'town' ? 12 : 9, '#fff');
+  if (v.z >= 0.1 && v.z < 1.6) for (const [n, x, y] of barrios) centro(n, x, y, '600 13px "Space Grotesk"', 10, '#e4e4ea');
+  const lista = (a, b) => { for (const l of lugares) if (l[4] >= a && l[4] <= b && v.z >= DESDE[l[4]] && l !== hallado) punto(l); };
+  lista(3, 4);
+  for (const k of vias) {
+    if (v.z < [9, 0.8, 0.35, 0.14, 0.14][k.n] || !ve(k.caja)) continue;
+    c.font = `400 ${k.n > 2 ? 13 : 12}px "Space Grotesk"`;
+    const n = ancho(k.nombre), total = k.s.at(-1) * v.z; if (total < n + 12) continue;
+    const veces = Math.max(1, Math.floor(total / 480));
+    for (let i = 0; i < veces; i++) {
+      const m = (i + 0.5) / veces * total, p = en(k, (m - n / 2) / v.z), q = en(k, (m + n / 2) / v.z);
+      const a = ((p[0] + q[0]) / 2 - v.x) * v.z, b = ((p[1] + q[1]) / 2 - v.y) * v.z;
+      if (!dentro(a, b) || Math.hypot(q[0] - p[0], q[1] - p[1]) * v.z < n * 0.97 || !lejos(k.nombre, a, b, 300)) continue;
+      let g = Math.atan2(q[1] - p[1], q[0] - p[0]); if (g > Math.PI / 2 || g <= -Math.PI / 2) g += Math.PI;
+      const l = [], partes = Math.ceil(n / 14);
+      for (let j = 0; j <= partes; j++) { const d = (j / partes - 0.5) * n, X = a + Math.cos(g) * d, Y = b + Math.sin(g) * d; l.push([X - 7, Y - 7, X + 7, Y + 7]); }
+      if (!libre(l)) continue;
+      c.save(); c.translate(a, b); c.rotate(g); c.textAlign = 'center'; c.lineWidth = 4; c.fillStyle = '#fff'; escribe(k.nombre, 0, 0); c.restore();
+      ocupa(k.nombre, a, b, l);
+    }
   }
+  lista(0, 2);
+  c.textBaseline = 'alphabetic';
+}
+function en(k, d) {
+  let a = 1, b = k.s.length - 1; while (a < b) { const m = (a + b) >> 1; k.s[m] < d ? a = m + 1 : b = m; }
+  const t = (d - k.s[a - 1]) / (k.s[a] - k.s[a - 1] || 1), p = k.pts[a - 1], q = k.pts[a];
+  return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+}
+function une(s) {
+  const r = [], junto = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
+  while (s.length) {
+    let a = s.pop(), i = 0;
+    while (i < s.length) {
+      const b = s[i], f = a.at(-1), o = a[0];
+      const n = junto(f, b[0]) ? a.concat(b.slice(1)) : junto(f, b.at(-1)) ? a.concat([...b].reverse().slice(1)) : junto(o, b.at(-1)) ? b.concat(a.slice(1)) : junto(o, b[0]) ? [...b].reverse().concat(a.slice(1)) : null;
+      if (n) { a = n; s.splice(i, 1); i = 0; } else i++;
+    }
+    r.push(a);
+  }
+  return r;
+}
+function armaVias() {
+  const g = new Map();
+  for (const [n, nombre, d] of base.calles) {
+    if (!nombre) continue;
+    const pts = []; let x = 0, y = 0; for (let i = 0; i < d.length; i += 2) pts.push([x += d[i] / 2, y += d[i + 1] / 2]);
+    const o = g.get(nombre) || { n: 0, l: [] }; o.n = Math.max(o.n, n); o.l.push(pts); g.set(nombre, o);
+  }
+  for (const [nombre, o] of g) for (const pts of une(o.l)) {
+    const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const X = pts.map(p => p[0]), Y = pts.map(p => p[1]);
+    if (pts.length > 1) vias.push({ n: o.n, nombre, pts, s, caja: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)] });
+  }
+  vias.sort((a, b) => b.n - a.n || b.s.at(-1) - a.s.at(-1));
+}
+function cambiaVista(n) {
+  vista = CREDITO[n] ? n : 'mapa';
+  for (const b of document.querySelectorAll('#vistas button')) b.setAttribute('aria-pressed', b.dataset.v === vista);
+  if (vista !== 'mapa' && !FONDO[vista]) { const i = FONDO[vista] = new Image(); i.onload = pide; i.src = `datos/${vista}.jpg`; }
+  $('#extra').replaceChildren(...CREDITO[vista].flatMap(([t, u]) => { const e = document.createElement('a'); e.href = u; e.textContent = t; return [' · ', e]; }));
+  try { localStorage.vista = vista; } catch {}
+  pide();
 }
 function util() {
   const b = $('#panel').getBoundingClientRect();
@@ -108,12 +217,18 @@ const limpia = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCa
 function busca(t) {
   const q = limpia(t); if (!q) return true;
   const id = t.trim().toUpperCase(); if (rejilla.celdas[id]) { elige(id, true); return true; }
-  const l = base.lugares.find(l => limpia(l[0]).includes(q));
-  if (l) { encuadra(l[1] - 700, l[2] - 700, l[1] + 700, l[2] + 700); return true; }
-  const k = calles.filter(k => limpia(k.nombre) === q), g = k.length ? k : calles.filter(k => limpia(k.nombre).includes(q)).slice(0, 1);
-  if (!g.length) return false;
-  encuadra(Math.min(...g.map(k => k.caja[0])) - 80, Math.min(...g.map(k => k.caja[1])) - 80, Math.max(...g.map(k => k.caja[2])) + 80, Math.max(...g.map(k => k.caja[3])) + 80, 2);
-  return true;
+  hallado = null;
+  const igual = s => limpia(s) === q, tiene = s => limpia(s).includes(q);
+  const va = (x, y, m) => { encuadra(x - m, y - m, x + m, y + m); return true; };
+  for (const f of [igual, tiene]) {
+    const l = base.lugares.find(l => f(l[0])); if (l) return va(l[1], l[2], 700);
+    const b = barrios.find(b => f(b[0])); if (b) return va(b[1], b[2], 450);
+    const p = lugares.find(p => f(p[0])); if (p && f === igual) { hallado = p; return va(p[1], p[2], 110); }
+    let g = calles.filter(k => k.nombre && f(k.nombre)); if (f === tiene) g = g.filter(k => k.nombre === g[0].nombre);
+    if (g.length) { encuadra(Math.min(...g.map(k => k.caja[0])) - 80, Math.min(...g.map(k => k.caja[1])) - 80, Math.max(...g.map(k => k.caja[2])) + 80, Math.max(...g.map(k => k.caja[3])) + 80, 2); return true; }
+    if (p) { hallado = p; return va(p[1], p[2], 110); }
+  }
+  return false;
 }
 function tocado(x, y) {
   if (v.z < 0.45) return null;
@@ -148,20 +263,23 @@ lienzo.onkeydown = e => {
   if (e.key === 'Escape') elige(null);
 };
 $('#todo').onclick = verTodo;
+$('#vistas').onclick = e => { if (e.target.dataset.v) cambiaVista(e.target.dataset.v); };
 $('#buscar').onsubmit = e => { e.preventDefault(); $('#q').classList.toggle('mal', !busca($('#q').value)); };
 $('#q').oninput = () => $('#q').classList.remove('mal');
 addEventListener('resize', pide);
 addEventListener('hashchange', () => elige(location.hash.slice(1), true));
 (async () => {
-  [base, rejilla] = await Promise.all(['base', 'celdas'].map(n => fetch(`datos/${n}.json`).then(r => r.json())));
+  let sitios; [base, rejilla, sitios] = await Promise.all(['base', 'celdas', 'lugares'].map(n => fetch(`datos/${n}.json`).then(r => r.json())));
+  ({ barrios, lugares } = sitios); armaVias();
   for (const d of base.edificios) {
     const { p, caja } = lee(d, true), id = idDe((caja[0] + caja[2]) / 2, (caja[1] + caja[3]) / 2);
     (grupos[id] ||= new Path2D()).addPath(p); edificios.push({ p, caja, id: idEdificio(caja) });
   }
   calles = base.calles.map(([n, nombre, d]) => ({ n, nombre, ...lee(d) }));
   agua = base.agua.map(([lleno, d]) => ({ lleno, ...lee(d, lleno) }));
-  for (const n of [...new Set([...base.lugares.map(l => l[0]), ...calles.map(k => k.nombre)])].filter(Boolean).sort()) { const o = document.createElement('option'); o.value = n; $('#nombres').append(o); }
-  cuentas(); verTodo(); leeMapeados(); await refresca();
+  for (const n of [...new Set([...base.lugares.map(l => l[0]), ...barrios.map(b => b[0]), ...lugares.filter(l => l[4]).map(l => l[0]), ...calles.map(k => k.nombre)])].filter(Boolean).sort()) { const o = document.createElement('option'); o.value = n; $('#nombres').append(o); }
+  let previa; try { previa = localStorage.vista; } catch {}
+  cuentas(); verTodo(); cambiaVista(previa); leeMapeados(); await refresca();
   if (location.hash) elige(location.hash.slice(1), true);
-  document.fonts.ready.then(pide); setInterval(() => document.hidden || refresca(), 120000);
+  Promise.allSettled([400, 600].map(p => document.fonts.load(`${p} 12px "Space Grotesk"`, 'aáñ'))).then(() => { anchos.clear(); pide(); }); setInterval(() => document.hidden || refresca(), 120000);
 })();
